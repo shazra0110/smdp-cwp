@@ -1,0 +1,73 @@
+# 1. PROVIDER
+provider "aws" {
+  region = "us-east-1"
+}
+
+# 2. VPC & NETWORKING (Removed NAT Gateways to save ~$65/month)[cite: 3]
+resource "aws_vpc" "asu_vpc" {
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_hostnames = true
+  tags = { Name = "ASU-VPC" }
+}
+
+resource "aws_internet_gateway" "igw" {
+  vpc_id = aws_vpc.asu_vpc.id
+}
+
+resource "aws_subnet" "public_testing" {
+  vpc_id                  = aws_vpc.asu_vpc.id
+  cidr_block              = "10.0.1.0/24"
+  map_public_ip_on_launch = true # Allows ECS to pull Docker images without a NAT[cite: 3]
+  availability_zone       = "us-east-1a"
+}
+
+resource "aws_route_table" "rt" {
+  vpc_id = aws_vpc.asu_vpc.id
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.igw.id
+  }
+}
+
+resource "aws_route_table_association" "a" {
+  subnet_id      = aws_subnet.public_testing.id
+  route_table_id = aws_route_table.rt.id
+}
+
+# 3. RDS POSTGRES (Free Tier: db.t3.micro)
+# Note: Replaced Aurora with RDS Postgres to stay in Free Tier[cite: 3]
+resource "aws_db_instance" "asu_db" {
+  allocated_storage      = 20 # Within 20GB Free Tier limit[cite: 3]
+  engine                 = "postgres"
+  engine_version         = "15.2"
+  instance_class         = "db.t3.micro" # Must be t2.micro or t3.micro[cite: 3]
+  db_name                = "smdpdb"
+  username               = "admin"
+  password               = "YourStrongPassword123!"
+  skip_final_snapshot    = true
+  publicly_accessible    = false
+  vpc_security_group_ids = [aws_security_group.db_sg.id]
+}
+
+# 4. DYNAMODB (Always Free up to 25GB)[cite: 3, 8]
+resource "aws_dynamodb_table" "readings" {
+  name         = "smdp-meter-readings"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "meter_id"
+  range_key    = "timestamp"
+
+  attribute { name = "meter_id"; type = "S" }
+  attribute { name = "timestamp"; type = "N" }
+}
+
+# 5. SECURITY GROUPS
+resource "aws_security_group" "db_sg" {
+  name   = "asu-db-sg"
+  vpc_id = aws_vpc.asu_vpc.id
+  ingress {
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.1.0/24"] # Only allows App Tier access[cite: 4]
+  }
+}

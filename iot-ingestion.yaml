@@ -1,0 +1,306 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'IoT Data Ingestion Pipeline for SMDP using IoT Core, Kinesis, and Lambda'
+
+Parameters:
+  S3DataBucket:
+    Type: String
+    Description: S3 bucket for data archival
+
+Resources:
+  # AWS IoT Core Thing Group
+  MeterThingGroup:
+    Type: AWS::IoT::ThingGroup
+    Properties:
+      ThingGroupName: smart-meters
+      ThingGroupProperties:
+        AttributePayload:
+          Attributes:
+            DeviceType: SmartMeter
+
+  # Kinesis Data Stream for real-time processing
+  MeterReadingsStream:
+    Type: AWS::Kinesis::Stream
+    Properties:
+      Name: smdp-meter-readings-stream
+      StreamModeDetails:
+        StreamMode: ON_DEMAND
+
+  # SNS Topic for Alerts
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: smdp-meter-alerts
+      DisplayName: SMDP Meter Alerts
+      KmsMasterKeyId: alias/aws/sns
+
+  # SQS Queue for anomaly detection
+  AnomalyDetectionQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: smdp-anomaly-detection
+      VisibilityTimeout: 300
+      MessageRetentionPeriod: 86400
+      KmsMasterKeyId: alias/aws/sqs
+
+  # Lambda IAM Role for IoT Rule processing
+  IoTLambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: KinesisAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'kinesis:PutRecord'
+                  - 'kinesis:PutRecords'
+                Resource: !GetAtt MeterReadingsStream.Arn
+        - PolicyName: DynamoDBAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'dynamodb:PutItem'
+                  - 'dynamodb:UpdateItem'
+                Resource:
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/smdp-meter-readings'
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/smdp-alerts'
+        - PolicyName: SNSAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'sns:Publish'
+                Resource: !Ref AlertTopic
+
+  # Lambda Function for Processing IoT Data
+  IoTDataProcessorFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: smdp-iot-data-processor
+      Runtime: python3.11
+      Handler: index.lambda_handler
+      Role: !GetAtt IoTLambdaExecutionRole.Arn
+      Timeout: 60
+      Environment:
+        Variables:
+          KINESIS_STREAM_NAME: !Ref MeterReadingsStream
+          ALERT_TOPIC_ARN: !Ref AlertTopic
+      Code:
+        ZipFile: |
+          import json
+          import boto3
+          import os
+          from datetime import datetime
+          
+          kinesis = boto3.client('kinesis')
+          sns = boto3.client('sns')
+          dynamodb = boto3.resource('dynamodb')
+          
+          STREAM_NAME = os.environ['KINESIS_STREAM_NAME']
+          ALERT_TOPIC = os.environ['ALERT_TOPIC_ARN']
+          
+          def lambda_handler(event, context):
+              """Process IoT meter readings"""
+              try:
+                  # Parse IoT message
+                  message = json.loads(event['body'])
+                  meter_id = message.get('meter_id')
+                  value = message.get('value')
+                  timestamp = message.get('timestamp', datetime.utcnow().isoformat())
+                  
+                  # Put record to Kinesis
+                  kinesis.put_record(
+                      StreamName=STREAM_NAME,
+                      Data=json.dumps({
+                          'meter_id': meter_id,
+                          'value': value,
+                          'timestamp': timestamp,
+                          'processed_at': datetime.utcnow().isoformat()
+                      }),
+                      PartitionKey=meter_id
+                  )
+                  
+                  # Check for anomalies (simple threshold)
+                  if value > 100:
+                      sns.publish(
+                          TopicArn=ALERT_TOPIC,
+                          Subject=f'High Consumption Alert - {meter_id}',
+                          Message=f'Meter {meter_id} reported high consumption: {value} kWh'
+                      )
+                  
+                  return {
+                      'statusCode': 200,
+                      'body': json.dumps({'message': 'Reading processed'})
+                  }
+              except Exception as e:
+                  print(f'Error: {str(e)}')
+                  return {
+                      'statusCode': 500,
+                      'body': json.dumps({'error': str(e)})
+                  }
+
+  # IoT Rule for MQTT to Kinesis
+  IoTRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      RuleName: MeterReadingsRule
+      TopicRulePayload:
+        RuleDisabled: false
+        Sql: "SELECT meter_id, value, timestamp FROM 'meters/+/readings'"
+        Actions:
+          - Kinesis:
+              RoleArn: !GetAtt IoTRuleExecutionRole.Arn
+              StreamName: !Ref MeterReadingsStream
+              PartitionKey: "${meter_id}"
+          - DynamoDBv2:
+              RoleArn: !GetAtt IoTRuleExecutionRole.Arn
+              PutItem:
+                TableName: smdp-meter-readings
+          - S3:
+              RoleArn: !GetAtt IoTRuleExecutionRole.Arn
+              BucketName: !Ref S3DataBucket
+              Key: "raw-data/${meter_id}/${timestamp()}.json"
+
+  # IoT Rule Execution Role
+  IoTRuleExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: iot.amazonaws.com
+            Action: 'sts:AssumeRole'
+      Policies:
+        - PolicyName: IoTRuleExecution
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'kinesis:PutRecord'
+                Resource: !GetAtt MeterReadingsStream.Arn
+              - Effect: Allow
+                Action:
+                  - 'dynamodb:PutItem'
+                Resource: !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/smdp-meter-readings'
+              - Effect: Allow
+                Action:
+                  - 's3:PutObject'
+                Resource: !Sub 'arn:aws:s3:::${S3DataBucket}/*'
+
+  # Lambda for Stream Processing (Aggregate and Archive)
+  StreamProcessorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: KinesisStreamConsumer
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'kinesis:GetRecords'
+                  - 'kinesis:GetShardIterator'
+                  - 'kinesis:DescribeStream'
+                  - 'kinesis:ListStreams'
+                Resource: !GetAtt MeterReadingsStream.Arn
+        - PolicyName: S3Write
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 's3:PutObject'
+                Resource: !Sub 'arn:aws:s3:::${S3DataBucket}/*'
+
+  StreamProcessorFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: smdp-stream-processor
+      Runtime: python3.11
+      Handler: index.lambda_handler
+      Role: !GetAtt StreamProcessorRole.Arn
+      Timeout: 300
+      Code:
+        ZipFile: |
+          import json
+          import boto3
+          from collections import defaultdict
+          
+          s3 = boto3.client('s3')
+          
+          def lambda_handler(event, context):
+              """Process Kinesis records and aggregate data"""
+              aggregated = defaultdict(list)
+              
+              for record in event['Records']:
+                  payload = json.loads(record['kinesis']['data'])
+                  meter_id = payload.get('meter_id')
+                  aggregated[meter_id].append(payload)
+              
+              # Aggregate and archive to S3
+              for meter_id, readings in aggregated.items():
+                  key = f"aggregated/{meter_id}/data.json"
+                  s3.put_object(
+                      Bucket=os.environ['S3_BUCKET'],
+                      Key=key,
+                      Body=json.dumps(readings),
+                      ContentType='application/json'
+                  )
+              
+              return {'statusCode': 200, 'processedRecords': len(event['Records'])}
+
+  # Event Source Mapping (Kinesis to Lambda)
+  StreamProcessorEventSourceMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt MeterReadingsStream.Arn
+      FunctionName: !Ref StreamProcessorFunction
+      Enabled: true
+      BatchSize: 100
+      StartingPosition: LATEST
+
+Outputs:
+  KinesisStreamArn:
+    Value: !GetAtt MeterReadingsStream.Arn
+    Export:
+      Name: SMDP-Kinesis-Stream-ARN
+
+  AlertTopicArn:
+    Value: !Ref AlertTopic
+    Export:
+      Name: SMDP-Alert-Topic-ARN
+
+  AnomalyQueueUrl:
+    Value: !Ref AnomalyDetectionQueue
+    Export:
+      Name: SMDP-Anomaly-Queue-URL
+
+  IoTDataProcessorFunctionArn:
+    Value: !GetAtt IoTDataProcessorFunction.Arn
+    Export:
+      Name: SMDP-IoT-Processor-Function-ARN

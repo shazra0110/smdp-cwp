@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AquaSense - User Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="dashboard-layout">
+        
+        <!-- SIDEBAR -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <img src="logo.png" alt="AquaSense Logo" class="sidebar-logo">
+                <div class="sidebar-brand">AquaSense</div>
+            </div>
+            
+            <nav class="sidebar-nav">
+                <div class="nav-section-title">Main</div>
+                <a class="nav-item active" onclick="loadSection('dashboard', this)">
+                    <i class="fas fa-home nav-icon"></i> Dashboard
+                </a>
+                <a class="nav-item" onclick="loadSection('meter', this)">
+                    <i class="fas fa-tachometer-alt nav-icon"></i> My Meter
+                </a>
+                <a class="nav-item" onclick="loadSection('readings', this)">
+                    <i class="fas fa-chart-bar nav-icon"></i> Usage History
+                </a>
+                <a class="nav-item" onclick="loadSection('alerts', this)">
+                    <i class="fas fa-bell nav-icon"></i> Alerts
+                </a>
+                
+                <div class="nav-section-title">More</div>
+                <a class="nav-item" onclick="loadSection('analytics', this)">
+                    <i class="fas fa-chart-pie nav-icon"></i> Analytics & Reports
+                </a>
+                <a class="nav-item" onclick="loadSection('profile', this)">
+                    <i class="fas fa-user-cog nav-icon"></i> Profile & Settings
+                </a>
+                <a class="nav-item" onclick="loadSection('support', this)">
+                    <i class="fas fa-question-circle nav-icon"></i> Support / Help
+                </a>
+            </nav>
+            
+            <div class="sidebar-footer">
+                <div class="user-profile-sm">
+                    <div class="avatar" id="sidebar-avatar">U</div>
+                    <div class="user-info">
+                        <div class="user-name" id="sidebar-name">User</div>
+                        <div class="user-role">Resident</div>
+                    </div>
+                </div>
+                <button onclick="logout()" class="btn-logout-sidebar">
+                    <i class="fas fa-sign-out-alt"></i> Logout
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT WRAPPER -->
+        <main class="main-wrapper">
+            
+            <!-- TOP HEADER -->
+            <header class="top-header">
+                <button class="menu-toggle" onclick="toggleSidebar()">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <div class="page-title" id="page-title">Dashboard</div>
+                <div class="header-actions">
+                    <button class="icon-button" onclick="loadSection('alerts', document.querySelectorAll('.nav-item')[3])">
+                        <i class="fas fa-bell"></i>
+                        <span class="badge-dot" id="unread-alerts-dot" style="display:none;"></span>
+                    </button>
+                    <button class="icon-button" onclick="loadSection('profile', document.querySelectorAll('.nav-item')[5])">
+                        <i class="fas fa-user"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- CONTENT AREA -->
+            <div class="content-container">
+                
+                <!-- Dashboard Section -->
+                <section id="dashboard" class="section active">
+                    <div class="section-header">
+                        <h2>Overview</h2>
+                        <button onclick="refreshDashboard()" class="btn btn-outline">
+                            <i class="fas fa-sync-alt"></i> Refresh
+                        </button>
+                    </div>
+                    
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-icon"><i class="fas fa-bolt"></i></div>
+                            <div class="stat-value" id="today-consumption">-</div>
+                            <div class="stat-label">Today's Consumption</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon"><i class="fas fa-chart-line"></i></div>
+                            <div class="stat-value" id="avg-consumption">-</div>
+                            <div class="stat-label">Average Daily (7d)</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon"><i class="fas fa-database"></i></div>
+                            <div class="stat-value" id="total-readings">-</div>
+                            <div class="stat-label">Total Readings Logged</div>
+                        </div>
+                    </div>
+                    
+                    <div class="card">
+                        <div class="card-title">Recent Usage Trend</div>
+                        <div style="height: 300px; position: relative;">
+                            <canvas id="usage-chart"></canvas>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Meter Section -->
+                <section id="meter" class="section">
+                    <div class="section-header">
+                        <h2>My Meter Details</h2>
+                    </div>
+                    <div id="meter-info" class="card">
+                        <div class="loading-spinner">
+                            <div class="spinner"></div>
+                            Loading meter data...
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Usage Section -->
+                <section id="readings" class="section">
+                    <div class="section-header">
+                        <h2>Usage History</h2>
+                        <button class="btn btn-outline"><i class="fas fa-download"></i> Export CSV</button>
+                    </div>
+                    <div class="card" style="padding: 0;">
+                        <div class="table-responsive">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Date & Time</th>
+                                        <th>Usage Value</th>
+                                        <th>Unit</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="readings-tbody">
+                                    <tr>
+                                        <td colspan="3">
+                                            <div class="loading-spinner">
+                                                <div class="spinner"></div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Alerts Section -->
+                <section id="alerts" class="section">
+                    <div class="section-header">
+                        <h2>My Alerts</h2>
+                    </div>
+                    <div class="card">
+                        <div id="alerts-list" class="list-group">
+                            <div class="loading-spinner">
+                                <div class="spinner"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                
+                <!-- Analytics Section -->
+                <section id="analytics" class="section">
+                    <div class="section-header">
+                        <h2>Analytics & Reports</h2>
+                    </div>
+                    <div class="stats-grid">
+                        <div class="card">
+                            <div class="card-title">Usage by Time of Day</div>
+                            <div style="height: 250px; position: relative;">
+                                <canvas id="analytics-pie-chart"></canvas>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-title">Monthly Comparison</div>
+                            <div style="height: 250px; position: relative;">
+                                <canvas id="analytics-bar-chart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                
+                <!-- Profile Section -->
+                <section id="profile" class="section">
+                    <div class="section-header">
+                        <h2>Profile & Settings</h2>
+                    </div>
+                    <div class="card">
+                        <div class="form-grid">
+                            <div class="input-group">
+                                <label class="input-label">Full Name</label>
+                                <input type="text" class="input-field" id="profile-name" value="User">
+                            </div>
+                            <div class="input-group">
+                                <label class="input-label">Email Address</label>
+                                <input type="email" class="input-field" id="profile-email" disabled>
+                            </div>
+                            <div class="input-group">
+                                <label class="input-label">Notification Preferences</label>
+                                <select class="input-field">
+                                    <option>Email Alerts</option>
+                                    <option>SMS Alerts</option>
+                                    <option>In-App Only</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary" style="margin-top: 15px;" id="save-profile-btn" onclick="updateProfile()">Save Changes</button>
+                    </div>
+                </section>
+                
+                <!-- Support Section -->
+                <section id="support" class="section">
+                    <div class="section-header">
+                        <h2>Support / Help</h2>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">Contact Administrator</div>
+                        <div class="input-group">
+                            <label class="input-label">Subject</label>
+                            <input type="text" class="input-field" placeholder="E.g., Meter is broken">
+                        </div>
+                        <div class="input-group">
+                            <label class="input-label">Message</label>
+                            <textarea class="input-field" rows="4" placeholder="Describe your issue..."></textarea>
+                        </div>
+                        <button class="btn btn-primary" onclick="alert('Message sent to support.')"><i class="fas fa-paper-plane"></i> Send Message</button>
+                    </div>
+                    
+                    <div class="card" style="margin-top: 20px;">
+                        <div class="card-title">Frequently Asked Questions</div>
+                        <div class="list-group">
+                            <div class="list-item">
+                                <div class="item-content">
+                                    <div class="item-title">How do I read my meter?</div>
+                                    <div class="item-desc">Your smart meter automatically sends readings to us. You can view them in the 'Usage History' tab.</div>
+                                </div>
+                            </div>
+                            <div class="list-item">
+                                <div class="item-content">
+                                    <div class="item-title">Why is my usage high this month?</div>
+                                    <div class="item-desc">Check the Analytics section to see trends. If you suspect a leak, please contact support.</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="user.js"></script>
+</body>
+</html>

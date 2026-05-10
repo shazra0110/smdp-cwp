@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AquaSense - Admin Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="dashboard-layout">
+        
+        <!-- SIDEBAR -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <img src="logo.png" alt="AquaSense Logo" class="sidebar-logo">
+                <div class="sidebar-brand">AquaSense</div>
+            </div>
+            
+            <nav class="sidebar-nav">
+                <div class="nav-section-title">System Overview</div>
+                <a class="nav-item active" onclick="loadSection('dashboard', this)">
+                    <i class="fas fa-chart-pie nav-icon"></i> Dashboard
+                </a>
+                <a class="nav-item" onclick="loadSection('alerts', this)">
+                    <i class="fas fa-exclamation-triangle nav-icon"></i> System Alerts
+                </a>
+                
+                <div class="nav-section-title">Management</div>
+                <a class="nav-item" onclick="loadSection('meters', this)">
+                    <i class="fas fa-tachometer-alt nav-icon"></i> Meters
+                </a>
+                <a class="nav-item" onclick="loadSection('users', this)">
+                    <i class="fas fa-users nav-icon"></i> Users
+                </a>
+                <a class="nav-item" onclick="loadSection('readings', this)">
+                    <i class="fas fa-database nav-icon"></i> IoT Data Log
+                </a>
+                
+                <div class="nav-section-title">Configuration</div>
+                <a class="nav-item" onclick="loadSection('analytics', this)">
+                    <i class="fas fa-chart-line nav-icon"></i> Advanced Analytics
+                </a>
+                <a class="nav-item" onclick="loadSection('settings', this)">
+                    <i class="fas fa-cog nav-icon"></i> System Settings
+                </a>
+            </nav>
+            
+            <div class="sidebar-footer">
+                <div class="user-profile-sm">
+                    <div class="avatar" style="background: linear-gradient(135deg, #ef4444, #b91c1c);">A</div>
+                    <div class="user-info">
+                        <div class="user-name" id="sidebar-name">Admin User</div>
+                        <div class="user-role">Administrator</div>
+                    </div>
+                </div>
+                <button onclick="logout()" class="btn-logout-sidebar">
+                    <i class="fas fa-sign-out-alt"></i> Logout
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT -->
+        <main class="main-wrapper">
+            <!-- TOP HEADER -->
+            <header class="top-header">
+                <button class="menu-toggle" onclick="toggleSidebar()">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <div class="page-title" id="page-title">Admin Dashboard</div>
+                <div class="header-actions">
+                    <div class="badge badge-danger" style="margin-right:10px;">Admin Mode</div>
+                    <button class="icon-button" onclick="loadSection('alerts', document.querySelectorAll('.nav-item')[1])">
+                        <i class="fas fa-bell"></i>
+                    </button>
+                </div>
+            </header>
+
+            <div class="content-container">
+                
+                <!-- Dashboard Section -->
+                <section id="dashboard" class="section active">
+                    <div class="section-header">
+                        <h2>System Overview</h2>
+                        <button onclick="refreshDashboard()" class="btn btn-primary">
+                            <i class="fas fa-sync"></i> Refresh Data
+                        </button>
+                    </div>
+                    
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-icon" style="color:var(--primary-color); background:rgba(59,130,246,0.1);"><i class="fas fa-tachometer-alt"></i></div>
+                            <div class="stat-value" id="stat-meters">-</div>
+                            <div class="stat-label">Total Meters</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon" style="color:var(--success-color); background:rgba(16,185,129,0.1);"><i class="fas fa-check-circle"></i></div>
+                            <div class="stat-value" id="stat-active">-</div>
+                            <div class="stat-label">Active Meters</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon" style="color:var(--warning-color); background:rgba(245,158,11,0.1);"><i class="fas fa-users"></i></div>
+                            <div class="stat-value" id="stat-users">-</div>
+                            <div class="stat-label">Total Users</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon" style="color:var(--secondary-color); background:rgba(139,92,246,0.1);"><i class="fas fa-bolt"></i></div>
+                            <div class="stat-value" id="stat-consumption">-</div>
+                            <div class="stat-label">Total Platform Consumption</div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Meters Section -->
+                <section id="meters" class="section">
+                    <div class="section-header">
+                        <h2>Meter Management</h2>
+                        <button class="btn btn-primary"><i class="fas fa-plus"></i> Register New Meter</button>
+                    </div>
+                    <div class="card" style="padding: 0;">
+                        <div class="table-responsive">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Meter ID</th>
+                                        <th>Location</th>
+                                        <th>Type</th>
+                                        <th>Status</th>
+                                        <th>Installed Date</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="meters-tbody">
+                                    <tr><td colspan="6"><div class="loading-spinner"><div class="spinner"></div></div></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Users Section -->
+                <section id="users" class="section">
+                    <div class="section-header">
+                        <h2>User Directory</h2>
+                        <button class="btn btn-primary" onclick="openUserModal()"><i class="fas fa-user-plus"></i> Add User</button>
+                    </div>
+                    <div class="card" style="padding: 0;">
+                        <div class="table-responsive">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>User ID</th>
+                                        <th>Name</th>
+                                        <th>Email</th>
+                                        <th>Role</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="users-tbody">
+                                    <tr><td colspan="5"><div class="loading-spinner"><div class="spinner"></div></div></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Readings Section -->
+                <section id="readings" class="section">
+                    <div class="section-header">
+                        <h2>Raw IoT Data Log</h2>
+                    </div>
+                    <div class="card">
+                        <div class="form-grid" style="margin-bottom:20px;">
+                            <div class="input-group" style="margin-bottom:0;">
+                                <input type="text" id="meter-filter" placeholder="Filter by Meter ID (e.g. METER-001)" class="input-field">
+                            </div>
+                            <div>
+                                <button onclick="filterReadings()" class="btn btn-primary"><i class="fas fa-search"></i> Search</button>
+                                <button class="btn btn-outline" style="margin-left:10px;"><i class="fas fa-download"></i> Export</button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Meter ID</th>
+                                        <th>Timestamp</th>
+                                        <th>Value</th>
+                                        <th>Unit</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="readings-tbody">
+                                    <tr><td colspan="4"><div class="loading-spinner"><div class="spinner"></div></div></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Alerts Section -->
+                <section id="alerts" class="section">
+                    <div class="section-header">
+                        <h2>System Alerts</h2>
+                        <button class="btn btn-outline">Clear Resolved</button>
+                    </div>
+                    <div class="card">
+                        <div id="alerts-list" class="list-group">
+                            <div class="loading-spinner"><div class="spinner"></div></div>
+                        </div>
+                    </div>
+                </section>
+                
+                <!-- Advanced Analytics Section -->
+                <section id="analytics" class="section">
+                    <div class="section-header">
+                        <h2>Advanced Analytics</h2>
+                    </div>
+                    <div class="stats-grid">
+                        <div class="card">
+                            <div class="card-title">Network Wide Consumption Trend (Last 7 Days)</div>
+                            <div style="height: 300px; position: relative;">
+                                <canvas id="admin-trend-chart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="stats-grid">
+                        <div class="card">
+                            <div class="card-title">Meter Types Distribution</div>
+                            <div style="height: 250px; position: relative;">
+                                <canvas id="admin-type-chart"></canvas>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-title">System Load (Simulated)</div>
+                            <div style="height: 250px; position: relative; display:flex; justify-content:center; align-items:center;">
+                                <div style="text-align:center;">
+                                    <div style="font-size:48px; color:var(--success-color); font-weight:bold;">99.9%</div>
+                                    <div style="color:var(--text-muted);">API Uptime</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Settings Section -->
+                <section id="settings" class="section">
+                    <div class="section-header">
+                        <h2>System Configuration</h2>
+                        <button class="btn btn-primary" onclick="alert('Settings Saved!')">Save Configuration</button>
+                    </div>
+                    <div class="card">
+                        <div class="form-grid">
+                            <div class="input-group">
+                                <label class="input-label">Data Retention Period (Days)</label>
+                                <input type="number" class="input-field" value="365">
+                            </div>
+                            <div class="input-group">
+                                <label class="input-label">IoT Data Ingestion Rate Limit (req/sec)</label>
+                                <input type="number" class="input-field" value="1000">
+                            </div>
+                            <div class="input-group">
+                                <label class="input-label">Alert Threshold (kWh anomaly)</label>
+                                <input type="number" class="input-field" value="50">
+                            </div>
+                            <div class="input-group">
+                                <label class="input-label">Maintenance Mode</label>
+                                <select class="input-field">
+                                    <option>Disabled</option>
+                                    <option>Enabled (Read-only)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+        <!-- User Modal -->
+        <div id="userModal" style="display:none; position:fixed; z-index:1000; left:0; top:0; width:100%; height:100%; background-color:rgba(0,0,0,0.5); justify-content:center; align-items:center;">
+            <div class="card" style="background:var(--surface-color); width:400px; padding:25px; border-radius:12px; margin:auto;">
+                <div class="card-title" id="userModalTitle">Add User</div>
+                <form id="userForm">
+                    <div class="input-group">
+                        <label class="input-label">Email</label>
+                        <input type="email" id="userEmail" class="input-field" required>
+                    </div>
+                    <div class="input-group">
+                        <label class="input-label">Name</label>
+                        <input type="text" id="userName" class="input-field" required>
+                    </div>
+                    <div class="input-group">
+                        <label class="input-label">Role</label>
+                        <select id="userRole" class="input-field">
+                            <option value="user">User</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+                    <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
+                        <button type="button" class="btn btn-outline" onclick="closeUserModal()">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save User</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="admin.js"></script>
+</body>
+</html>
